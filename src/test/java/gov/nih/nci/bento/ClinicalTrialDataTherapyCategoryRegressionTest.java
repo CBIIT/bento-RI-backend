@@ -45,8 +45,10 @@ public class ClinicalTrialDataTherapyCategoryRegressionTest {
                     name + " must trim therapy values");
             if ("biospecimen_data_file".equals(name)) {
                 assertTrue(query.contains(
-                        "apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)) AS anatomical_collection_site"),
-                        "Biospecimen files must use title-cased anatomical sites");
+                        "CASE WHEN spec.anatomical_collection_site IS NOT NULL "
+                        + "THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)) "
+                        + "ELSE null END AS anatomical_collection_site"),
+                        "Biospecimen files must use title-cased anatomical sites and preserve missing sites");
                 assertTrue(query.contains(
                         "apoc.coll.sort([t IN collect(DISTINCT tt.therapy_name) WHERE t IS NOT NULL AND trim(toString(t)) <> '' | trim(toString(t)) ])"),
                         "Biospecimen file combinations must preserve therapy name casing");
@@ -68,9 +70,13 @@ public class ClinicalTrialDataTherapyCategoryRegressionTest {
                 "therapy_type", "t",
                 "therapy_category", "c").entrySet()) {
             String variable = field.getValue();
-            assertTrue(query.contains("apoc.coll.toSet([" + variable + " IN COLLECT(target." + field.getKey()
+            String projection = "apoc.coll.toSet([" + variable + " IN COLLECT(target." + field.getKey()
                     + ") WHERE " + variable + " IS NOT NULL AND trim(toString(" + variable + ")) <> ''"
-                    + " | trim(toString(" + variable + "))]) as " + field.getKey()),
+                    + " | trim(toString(" + variable + "))])";
+            if (Set.of("therapy_category", "best_response_to_therapy").contains(field.getKey())) {
+                projection = "apoc.coll.sort(" + projection + ")";
+            }
+            assertTrue(query.contains(projection + " as " + field.getKey()),
                     "Therapy counts must trim and deduplicate nonblank " + field.getKey() + " values");
         }
     }
@@ -84,13 +90,17 @@ public class ClinicalTrialDataTherapyCategoryRegressionTest {
                 .findFirst().orElseThrow();
         Map<?, ?> mapping = (Map<?, ?>) therapyCount.get("mapping");
         assertEquals("keyword", ((Map<?, ?>) mapping.get("anatomical_collection_site")).get("type"));
-        String query = (String) therapyCount.get("cypher_query");
+        String query = ((String) therapyCount.get("cypher_query")).replaceAll("\\s+", " ");
         assertTrue(query.contains(
-                "COLLECT(DISTINCT apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))) AS anatomical_collection_site"),
-                "Therapy counts must index title-cased sites to match anatomical-site facet selections");
+                "COLLECT(DISTINCT CASE WHEN spec.anatomical_collection_site IS NOT NULL "
+                + "THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)) "
+                + "ELSE null END) AS anatomical_collection_site"),
+                "Therapy counts must index distinct title-cased sites without adding missing-site values");
         assertTrue(query.contains(
-                "anatomical_collection_site: apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))"),
-                "Nested biospecimen sites must use the same normalized values");
+                "anatomical_collection_site: CASE WHEN spec.anatomical_collection_site IS NOT NULL "
+                + "THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)) "
+                + "ELSE null END"),
+                "Nested biospecimen sites must use the same normalized values and preserve missing sites");
 
         Map<?, ?> widgets = indices.stream().map(Map.class::cast)
                 .filter(index -> "widgets_facets_counts".equals(index.get("index_name")))
@@ -182,8 +192,8 @@ public class ClinicalTrialDataTherapyCategoryRegressionTest {
                 "study_file_overview should collect current_response_to_therapy values");
         assertTrue(studyFileOverviewBlock.contains("therapy_type AS therapy_type"),
                 "study_file_overview should return therapy_type values");
-        assertTrue(studyFileOverviewBlock.contains("best_response_to_therapy AS best_response_to_therapy"),
-                "study_file_overview should return best_response_to_therapy values");
+        assertTrue(studyFileOverviewBlock.contains("apoc.coll.sort(best_response_to_therapy) AS best_response_to_therapy"),
+                "study_file_overview should return alphabetized best_response_to_therapy values");
         assertTrue(studyFileOverviewBlock.contains("current_response_to_therapy AS current_response_to_therapy"),
                 "study_file_overview should return current_response_to_therapy values");
     }

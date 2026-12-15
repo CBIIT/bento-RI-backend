@@ -266,7 +266,7 @@ Indices:
     cypher_query: "
       MATCH (s:study)
       OPTIONAL MATCH (s)<-[:associated_with]-(study_file:file)
-      WHERE toLower(coalesce(study_file.data_file_format, '')) = 'zip'
+      WHERE toUpper(study_file.data_file_format) = 'ZIP'
       WITH
         s,
         study_file,
@@ -284,7 +284,7 @@ Indices:
           data_file_name: study_file.data_file_name,
           data_file_type: study_file.data_file_type,
           data_file_description: study_file.data_file_description,
-          data_file_format: study_file.data_file_format,
+          data_file_format: toUpper(study_file.data_file_format),
           data_file_size: study_file.data_file_size,
           data_file_checksum_value: study_file.data_file_checksum_value,
           data_file_checksum_type: study_file.data_file_checksum_type,
@@ -460,7 +460,7 @@ Indices:
     cypher_query: "
       MATCH (sub:participant)<-[*..2]-(df:file)
       WITH DISTINCT df
-      WHERE df.data_file_format <> 'zip'
+      WHERE toUpper(df.data_file_format) <> 'ZIP'
 
       WITH df.data_file_type AS t, COUNT(*) AS c
       WITH COLLECT({group: t, subjects: c}) AS dataFileByType
@@ -654,9 +654,9 @@ Indices:
           WHEN size(names) > 0 THEN apoc.text.join(apoc.coll.sort(names), '|')
           ELSE null
         END AS therapy_string,
-        apoc.coll.toSet(responses) AS best_response_to_therapy,
+        apoc.coll.sort(apoc.coll.toSet(responses)) AS best_response_to_therapy,
         apoc.coll.toSet(current_responses) AS current_response_to_therapy,
-        apoc.coll.toSet(categories) AS therapy_category,
+        apoc.coll.sort(apoc.coll.toSet(categories)) AS therapy_category,
         apoc.coll.toSet(types) AS therapy_type
       }
 
@@ -688,8 +688,7 @@ Indices:
       OPTIONAL MATCH (ps:participant_status)-[:of_participant]->(sb)
 
       OPTIONAL MATCH (study)<-[:associated_with]-(study_zip_file:file)
-      WHERE toLower(coalesce(study_zip_file.data_file_format, '')) = 'zip'
-        AND NOT (study_zip_file)--(:participant)
+      WHERE NOT (study_zip_file)--(:participant)
         AND NOT (study_zip_file)-[:associated_with]->(:specimen)
 
 
@@ -738,8 +737,8 @@ Indices:
         [x IN COLLECT(DISTINCT study_zip_file.data_file_uuid) WHERE x IS NOT NULL]
       ) AS data_file_uuid,
       apoc.coll.toSet(
-        [x IN COLLECT(DISTINCT file.data_file_format) WHERE x IS NOT NULL] +
-        [x IN COLLECT(DISTINCT study_zip_file.data_file_format) WHERE x IS NOT NULL]
+        COLLECT(DISTINCT toUpper(file.data_file_format)) +
+        COLLECT(DISTINCT toUpper(study_zip_file.data_file_format))
       ) AS data_file_format,
       COLLECT(DISTINCT{
         specimen_id: spec.specimen_id,
@@ -749,12 +748,12 @@ Indices:
       }) AS biospecimen_info,
       [x IN COLLECT(DISTINCT{
         data_file_uuid: file.data_file_uuid,
-        data_file_format: file.data_file_format,
+        data_file_format: toUpper(file.data_file_format),
         data_file_type: file.data_file_type
       }) WHERE x.data_file_uuid IS NOT NULL] +
       [x IN COLLECT(DISTINCT{
         data_file_uuid: study_zip_file.data_file_uuid,
-        data_file_format: study_zip_file.data_file_format,
+        data_file_format: toUpper(study_zip_file.data_file_format),
         data_file_type: study_zip_file.data_file_type
       }) WHERE x.data_file_uuid IS NOT NULL] AS file_info
       " 
@@ -889,8 +888,7 @@ Indices:
       OPTIONAL MATCH (sb)<-[:of_participant]-(spec:specimen)
       OPTIONAL MATCH (sb)<-[:of_participant]-(surgery:surgery)
       OPTIONAL MATCH (study)<-[:associated_with]-(study_zip_file:file)
-      WHERE toLower(coalesce(study_zip_file.data_file_format, '')) = 'zip'
-        AND NOT (study_zip_file)--(:participant)
+      WHERE NOT (study_zip_file)--(:participant)
         AND NOT (study_zip_file)-[:associated_with]->(:specimen)
       WITH sb, study, program, spec, df, surgery, study_zip_file
 
@@ -944,9 +942,9 @@ Indices:
         therapy_categories AS cleaned_categories,
         therapy_types AS cleaned_types
         RETURN cleaned_tt AS therapy,
-          cleaned_responses AS best_response_to_therapy,
+          apoc.coll.sort(cleaned_responses) AS best_response_to_therapy,
           cleaned_current_responses AS current_response_to_therapy,
-          cleaned_categories AS therapy_category,
+          apoc.coll.sort(cleaned_categories) AS therapy_category,
           cleaned_types AS therapy_type,
           CASE
             WHEN size(cleaned_tt) > 0 THEN apoc.text.join(apoc.coll.sort(cleaned_tt), '|')
@@ -1024,8 +1022,8 @@ Indices:
           [x IN COLLECT(DISTINCT study_zip_file.data_file_type) WHERE x IS NOT NULL]
         )                                                AS data_file_type,
         apoc.coll.toSet(
-          [x IN COLLECT(DISTINCT df.data_file_format) WHERE x IS NOT NULL] +
-          [x IN COLLECT(DISTINCT study_zip_file.data_file_format) WHERE x IS NOT NULL]
+          COLLECT(DISTINCT toUpper(df.data_file_format)) +
+          COLLECT(DISTINCT toUpper(study_zip_file.data_file_format))
         )                                                AS data_file_format,
 
         therapy AS therapy_name,
@@ -1043,7 +1041,7 @@ Indices:
           data_file_name: df.data_file_name,
           data_file_type: df.data_file_type,
           data_file_description: df.data_file_description,
-          data_file_format: df.data_file_format,
+          data_file_format: toUpper(df.data_file_format),
           data_file_size: df.data_file_size,
           data_file_checksum_value: df.data_file_checksum_value,
           data_file_checksum_type: df.data_file_checksum_type,
@@ -1055,7 +1053,7 @@ Indices:
           data_file_name: study_zip_file.data_file_name,
           data_file_type: study_zip_file.data_file_type,
           data_file_description: study_zip_file.data_file_description,
-          data_file_format: study_zip_file.data_file_format,
+          data_file_format: toUpper(study_zip_file.data_file_format),
           data_file_size: study_zip_file.data_file_size,
           data_file_checksum_value: study_zip_file.data_file_checksum_value,
           data_file_checksum_type: study_zip_file.data_file_checksum_type,
@@ -1196,8 +1194,7 @@ Indices:
       OPTIONAL MATCH (sub)<-[:of_participant]-(exp:exposure)
       OPTIONAL MATCH (sub)<-[*..2]-(df:file)
       OPTIONAL MATCH (study)<-[:associated_with]-(study_zip_file:file)
-      WHERE toLower(coalesce(study_zip_file.data_file_format, '')) = 'zip'
-        AND NOT (study_zip_file)--(:participant)
+      WHERE NOT (study_zip_file)--(:participant)
         AND NOT (study_zip_file)-[:associated_with]->(:specimen)
       WITH sub, spec, study, program, demo, exp, df, study_zip_file,
           apoc.text.capitalizeAll(toLower(COALESCE(spec.anatomical_collection_site, ''))) AS acs_norm
@@ -1209,7 +1206,10 @@ Indices:
       ORDER BY id(d) DESC
       WITH head(collect(d)) AS best
       RETURN
-        apoc.text.capitalizeAll(toLower(best.primary_disease_site)) AS primary_disease_site,
+        CASE WHEN best.primary_disease_site IS NOT NULL
+          THEN apoc.text.capitalizeAll(toLower(best.primary_disease_site))
+          ELSE null
+        END AS primary_disease_site,
         best.ctep_disease_term                 AS ctep_disease_term,
         best.stage_of_disease                  AS stage_of_disease,
         best.primary_diagnosis_disease_group   AS primary_diagnosis_disease_group,
@@ -1250,9 +1250,9 @@ Indices:
         WITH apoc.coll.toSet(ts) AS dedup, apoc.coll.toSet(responses) AS best_responses, apoc.coll.toSet(current_responses) AS current_responses_set, apoc.coll.toSet(categories) AS therapy_categories, apoc.coll.toSet(types) AS therapy_types
         RETURN
           dedup                                                      AS therapy,
-          best_responses                                             AS best_response_to_therapy,
+          apoc.coll.sort(best_responses)                              AS best_response_to_therapy,
           current_responses_set                                      AS current_response_to_therapy,
-          therapy_categories                                         AS therapy_category,
+          apoc.coll.sort(therapy_categories)                          AS therapy_category,
           therapy_types                                              AS therapy_type,
           apoc.text.join(apoc.coll.sort(dedup), '|')                 AS therapy_string
       }
@@ -1284,7 +1284,7 @@ Indices:
       data_file_name: df.data_file_name,
       data_file_type: df.data_file_type,
       data_file_description: df.data_file_description,
-      data_file_format: df.data_file_format,
+      data_file_format: toUpper(df.data_file_format),
       data_file_size: df.data_file_size,
       data_file_checksum_value: df.data_file_checksum_value,
       data_file_checksum_type: df.data_file_checksum_type,
@@ -1296,7 +1296,7 @@ Indices:
       data_file_name: study_zip_file.data_file_name,
       data_file_type: study_zip_file.data_file_type,
       data_file_description: study_zip_file.data_file_description,
-      data_file_format: study_zip_file.data_file_format,
+      data_file_format: toUpper(study_zip_file.data_file_format),
       data_file_size: study_zip_file.data_file_size,
       data_file_checksum_value: study_zip_file.data_file_checksum_value,
       data_file_checksum_type: study_zip_file.data_file_checksum_type,
@@ -1333,8 +1333,8 @@ Indices:
       [x IN COLLECT(DISTINCT study_zip_file.data_file_type) WHERE x IS NOT NULL]
       ) AS data_file_type,
       apoc.coll.toSet(
-      [x IN COLLECT(DISTINCT df.data_file_format) WHERE x IS NOT NULL] +
-      [x IN COLLECT(DISTINCT study_zip_file.data_file_format) WHERE x IS NOT NULL]
+      COLLECT(DISTINCT toUpper(df.data_file_format)) +
+      COLLECT(DISTINCT toUpper(study_zip_file.data_file_format))
       ) AS data_file_format
       ORDER BY COALESCE(spec.specimen_record_id, '') ASC
       "
@@ -1649,9 +1649,9 @@ Indices:
             ELSE tt_raw
           END                                                  AS therapy_raw,
           tt_strings                                           AS therapy_string,
-          tt_categories                                        AS therapy_category,
+          apoc.coll.sort(tt_categories)                         AS therapy_category,
           tt_types                                             AS therapy_type,
-          tt_best_responses                                     AS best_response_to_therapy,
+          apoc.coll.sort(tt_best_responses)                      AS best_response_to_therapy,
           tt_current_responses                                  AS current_response_to_therapy
       }
 
@@ -1686,7 +1686,7 @@ Indices:
         COALESCE(head([x IN specs WHERE x.specimen_record_id        IS NOT NULL | x.specimen_record_id       ]), '') AS specimen_record_id,
 
         f.data_file_name                                      AS data_file_name,
-        f.data_file_format                                    AS data_file_format,
+        toUpper(f.data_file_format)                           AS data_file_format,
         f.data_file_type                                      AS data_file_type,
         f.data_file_size                                      AS data_file_size,
         f.data_file_uuid                                      AS data_file_uuid,
@@ -1729,14 +1729,17 @@ Indices:
         [x IN specs | {
           specimen_record_id:          x.specimen_record_id,
           specimen_id:                 x.specimen_id,
-          anatomical_collection_site:  apoc.text.capitalizeAll(toLower(x.anatomical_collection_site)),
+          anatomical_collection_site: CASE WHEN x.anatomical_collection_site IS NOT NULL
+            THEN apoc.text.capitalizeAll(toLower(x.anatomical_collection_site))
+            ELSE null
+          END,
           specimen_type:               x.specimen_type,
           tissue_category:             x.tissue_category,
           assessment_timepoint:        x.assessment_timepoint
         }]                                                     AS biospecimen_info,
 
         [{ data_file_uuid: f.data_file_uuid,
-          data_file_format: f.data_file_format,
+          data_file_format: toUpper(f.data_file_format),
           data_file_type:   f.data_file_type }]               AS file_info
       "   
   # # File Table Data, Add files into cart (For Participant Tab, Biospecimen Tab, and File Tab)
@@ -1996,7 +1999,7 @@ Indices:
         COALESCE(head([x IN specs WHERE x.specimen_record_id        IS NOT NULL | x.specimen_record_id       ]), '') AS specimen_record_id,
 
         f.data_file_name                                      AS data_file_name,
-        f.data_file_format                                    AS data_file_format,
+        toUpper(f.data_file_format)                           AS data_file_format,
         f.data_file_type                                      AS data_file_type,
         f.data_file_size                                      AS data_file_size,
         f.data_file_uuid                                      AS data_file_uuid,
@@ -2034,23 +2037,26 @@ Indices:
 
         carcinogen_exposure,
         therapy_raw                                            AS therapy_name,
-        therapy_category,
+        apoc.coll.sort(therapy_category) AS therapy_category,
         therapy_type,
-        best_response_to_therapy,
+        apoc.coll.sort(best_response_to_therapy) AS best_response_to_therapy,
         current_response_to_therapy,
         therapy_string                                         AS therapy_string,
 
         [x IN specs | {
           specimen_record_id:          x.specimen_record_id,
           specimen_id:                 x.specimen_id,
-          anatomical_collection_site:  apoc.text.capitalizeAll(toLower(x.anatomical_collection_site)),
+          anatomical_collection_site: CASE WHEN x.anatomical_collection_site IS NOT NULL
+            THEN apoc.text.capitalizeAll(toLower(x.anatomical_collection_site))
+            ELSE null
+          END,
           specimen_type:               x.specimen_type,
           tissue_category:             x.tissue_category,
           assessment_timepoint:        x.assessment_timepoint
         }]                                                     AS biospecimen_info,
 
         [{ data_file_uuid: f.data_file_uuid,
-          data_file_format: f.data_file_format,
+          data_file_format: toUpper(f.data_file_format),
           data_file_type:   f.data_file_type }]               AS file_info
       "
   #Handles datafiles only related to Biospecimen
@@ -2199,7 +2205,7 @@ Indices:
         'data file'                                 AS type,
 
         f.data_file_name                            AS data_file_name,
-        f.data_file_format                          AS data_file_format,
+        toUpper(f.data_file_format)                 AS data_file_format,
         f.data_file_type                            AS data_file_type,
         f.data_file_size                            AS data_file_size,
         f.data_file_uuid                            AS data_file_uuid,
@@ -2231,13 +2237,16 @@ Indices:
 
         carcinogen_exposure                         AS carcinogen_exposure,
         therapy                                     AS therapy_name,
-        therapy_category                            AS therapy_category,
+        apoc.coll.sort(therapy_category)             AS therapy_category,
         therapy_string                              AS therapy_string,
         therapy_type                                AS therapy_type,
-        best_response_to_therapy                    AS best_response_to_therapy,
+        apoc.coll.sort(best_response_to_therapy)     AS best_response_to_therapy,
         current_response_to_therapy                 AS current_response_to_therapy,
 
-        apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)) AS anatomical_collection_site,
+        CASE WHEN spec.anatomical_collection_site IS NOT NULL
+          THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))
+          ELSE null
+        END AS anatomical_collection_site,
         spec.specimen_type                          AS specimen_type,
         spec.tissue_category                        AS tissue_category,
         spec.assessment_timepoint                   AS assessment_timepoint
@@ -2522,7 +2531,7 @@ Indices:
         [p IN program_info WHERE p.program_full_description IS NOT NULL | p.program_full_description] AS program_full_description,
         study.study_accession AS study_accession,
         f.data_file_name AS data_file_name,
-        f.data_file_format AS data_file_format,
+        toUpper(f.data_file_format) AS data_file_format,
         f.data_file_type AS data_file_type,
         f.data_file_size AS data_file_size,
         f.data_file_uuid AS data_file_uuid,
@@ -2560,9 +2569,9 @@ Indices:
         demo.age_at_enrollment AS age_at_enrollment,
         CASE WHEN exp IS NOT NULL AND exp.carcinogen_exposure IS NOT NULL THEN [exp.carcinogen_exposure] ELSE [] END AS carcinogen_exposure,
         therapy_raw AS therapy_name,
-        therapy_category AS therapy_category,
+        apoc.coll.sort(therapy_category) AS therapy_category,
         therapy_type AS therapy_type,
-        best_response_to_therapy AS best_response_to_therapy,
+        apoc.coll.sort(best_response_to_therapy) AS best_response_to_therapy,
         current_response_to_therapy AS current_response_to_therapy,
         therapy_string AS therapy_string,
         CASE WHEN spec IS NOT NULL THEN [
@@ -2581,7 +2590,7 @@ Indices:
           }
         ] ELSE [] END AS biospecimen_info,
         [{ data_file_uuid: f.data_file_uuid,
-          data_file_format: f.data_file_format,
+          data_file_format: toUpper(f.data_file_format),
           data_file_type: f.data_file_type }] AS file_info
       "
             # lists for GS hashmap
@@ -2734,12 +2743,15 @@ Indices:
       with apoc.text.join(array,'|') as array,sb,study,program
       optional MATCH (spec:specimen)-[:of_participant]->(sb)
       optional MATCH (sb)<-[*..2]-(file:file)
+      OPTIONAL MATCH (study)<-[:associated_with]-(study_zip_file:file)
+      WHERE NOT (study_zip_file)--(:participant)
+        AND NOT (study_zip_file)-[:associated_with]->(:specimen)
       optional MATCH (demo:demographic)-[:of_participant]->(sb)
       optional MATCH (diag:diagnosis)-[:of_participant]->(sb)
       optional MATCH (target:therapy)-[:of_participant]->(sb)
       optional MATCH (expose:exposure)-[:of_participant]->(sb)
       WHERE target is not null
-      with expose,sb,target,diag,demo,file,spec,study,program,array
+      with expose,sb,target,diag,demo,file,study_zip_file,spec,study,program,array
       WHERE target.therapy_name IS NOT NULL
         AND trim(toString(target.therapy_name)) <> ''
       RETURN DISTINCT
@@ -2779,34 +2791,54 @@ Indices:
       }) as therapy,
       COLLECT(DISTINCT target.therapy_record_id) as therapy_record_id,
       COLLECT(DISTINCT trim(toString(target.therapy_name))) as therapy_name,
-      apoc.coll.toSet([r IN COLLECT(target.best_response_to_therapy)
-        WHERE r IS NOT NULL AND trim(toString(r)) <> '' | trim(toString(r))]) as best_response_to_therapy,
+      apoc.coll.sort(apoc.coll.toSet([r IN COLLECT(target.best_response_to_therapy)
+        WHERE r IS NOT NULL AND trim(toString(r)) <> '' | trim(toString(r))])) as best_response_to_therapy,
       COLLECT(DISTINCT array) as therapy_string,
       apoc.coll.toSet([s IN COLLECT(target.current_response_to_therapy)
         WHERE s IS NOT NULL AND trim(toString(s)) <> '' | trim(toString(s))]) as current_response_to_therapy,
       apoc.coll.toSet([t IN COLLECT(target.therapy_type)
         WHERE t IS NOT NULL AND trim(toString(t)) <> '' | trim(toString(t))]) as therapy_type,
-      apoc.coll.toSet([c IN COLLECT(target.therapy_category)
-        WHERE c IS NOT NULL AND trim(toString(c)) <> '' | trim(toString(c))]) as therapy_category,
-      COLLECT(DISTINCT apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))) AS anatomical_collection_site,
+      apoc.coll.sort(apoc.coll.toSet([c IN COLLECT(target.therapy_category)
+        WHERE c IS NOT NULL AND trim(toString(c)) <> '' | trim(toString(c))])) as therapy_category,
+      COLLECT(DISTINCT CASE WHEN spec.anatomical_collection_site IS NOT NULL
+        THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))
+        ELSE null
+      END) AS anatomical_collection_site,
       COLLECT(DISTINCT spec.tissue_category) AS tissue_category,
       COLLECT(DISTINCT spec.assessment_timepoint) AS assessment_timepoint,
       COLLECT(DISTINCT spec.specimen_id) AS specimen_id,
       COLLECT(DISTINCT COALESCE(spec.specimen_type, '')) AS specimen_type,
-      COLLECT(DISTINCT file.data_file_type) AS data_file_type,
-      COLLECT(DISTINCT file.data_file_uuid) AS data_file_uuid,
-      COLLECT(DISTINCT file.data_file_format) AS data_file_format,
+      apoc.coll.toSet(
+        [x IN COLLECT(DISTINCT file.data_file_type) WHERE x IS NOT NULL] +
+        [x IN COLLECT(DISTINCT study_zip_file.data_file_type) WHERE x IS NOT NULL]
+      ) AS data_file_type,
+      apoc.coll.toSet(
+        [x IN COLLECT(DISTINCT file.data_file_uuid) WHERE x IS NOT NULL] +
+        [x IN COLLECT(DISTINCT study_zip_file.data_file_uuid) WHERE x IS NOT NULL]
+      ) AS data_file_uuid,
+      apoc.coll.toSet(
+        COLLECT(DISTINCT toUpper(file.data_file_format)) +
+        COLLECT(DISTINCT toUpper(study_zip_file.data_file_format))
+      ) AS data_file_format,
       COLLECT(DISTINCT{
         specimen_id: spec.specimen_id,
-        anatomical_collection_site: apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site)),
+        anatomical_collection_site: CASE WHEN spec.anatomical_collection_site IS NOT NULL
+          THEN apoc.text.capitalizeAll(toLower(spec.anatomical_collection_site))
+          ELSE null
+        END,
         tissue_category: spec.tissue_category,
         assessment_timepoint: spec.assessment_timepoint
       }) AS biospecimen_info,
-      COLLECT(DISTINCT{
+      [x IN COLLECT(DISTINCT{
         data_file_uuid: file.data_file_uuid,
-        data_file_format: file.data_file_format,
+        data_file_format: toUpper(file.data_file_format),
         data_file_type: file.data_file_type
-      }) AS file_info
+      }) WHERE x.data_file_uuid IS NOT NULL] +
+      [x IN COLLECT(DISTINCT{
+        data_file_uuid: study_zip_file.data_file_uuid,
+        data_file_format: toUpper(study_zip_file.data_file_format),
+        data_file_type: study_zip_file.data_file_type
+      }) WHERE x.data_file_uuid IS NOT NULL] AS file_info
       "
 
   - index_name: study_node_counts

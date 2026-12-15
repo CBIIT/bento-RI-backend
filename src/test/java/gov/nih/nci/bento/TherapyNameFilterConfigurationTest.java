@@ -5,11 +5,14 @@ import graphql.language.ObjectTypeDefinition;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -64,6 +67,23 @@ public class TherapyNameFilterConfigurationTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    public void participantTherapyNamesAreSortedAfterCleaning() throws Exception {
+        try (InputStream input = ClassLoader.getSystemResourceAsStream("yaml/es_indices_ctdc.yml")) {
+            assertNotNull(input);
+            Map<String, Object> config = new Yaml().load(input);
+            List<Map<String, Object>> indices = (List<Map<String, Object>>) config.get("Indices");
+            Map<String, Object> participantIndex = indices.stream()
+                    .filter(index -> "tab_participants".equals(index.get("index_name")))
+                    .findFirst().orElseThrow();
+            String query = (String) participantIndex.get("cypher_query");
+            assertTrue(query.contains("RETURN apoc.coll.sort(cleaned_tt) AS therapy"));
+            assertTrue(query.contains("therapy AS therapy_name"));
+            assertTrue(query.contains("apoc.text.join(apoc.coll.sort(cleaned_tt), '|')"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     public void therapyFacetAggregationsUseTherapyName() {
         Map<String, Object> yamlConfig;
         Yaml yaml = new Yaml();
@@ -87,6 +107,43 @@ public class TherapyNameFilterConfigurationTest {
 
         assertFacetUsesTherapyName(returnFields, "participantCountByTherapy");
         assertFacetUsesTherapyName(returnFields, "filterParticipantCountByTherapy");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', textBlock = """
+            widgets_facets_counts; apoc.coll.toSet(categories); apoc.coll.toSet(responses)
+            tab_participants; cleaned_categories; cleaned_responses
+            tab_biospecimens; therapy_categories; best_responses
+            tab_data_files; tt_categories; tt_best_responses
+            cart_data_files; therapy_category; best_response_to_therapy
+            biospecimen_data_file; therapy_category; best_response_to_therapy
+            study_file_overview; therapy_category; best_response_to_therapy
+            therapy_count; apoc.coll.toSet([c IN COLLECT(target.therapy_category) WHERE c IS NOT NULL AND trim(toString(c)) <> '' | trim(toString(c))]); apoc.coll.toSet([r IN COLLECT(target.best_response_to_therapy) WHERE r IS NOT NULL AND trim(toString(r)) <> '' | trim(toString(r))])
+            """)
+    @SuppressWarnings("unchecked")
+    public void therapyCategoryAndBestResponseAreAlphabetized(
+            String indexName, String categories, String responses) {
+        Map<String, Object> yamlConfig;
+        try (InputStream inputStream = ClassLoader.getSystemResourceAsStream("yaml/es_indices_ctdc.yml")) {
+            assertNotNull(inputStream, "Index configuration should be present");
+            yamlConfig = new Yaml().load(inputStream);
+        } catch (Exception e) {
+            throw new AssertionError("Unable to load index configuration", e);
+        }
+
+        List<Map<String, Object>> indices = (List<Map<String, Object>>) yamlConfig.get("Indices");
+        Map<String, Object> index = indices.stream()
+                .filter(candidate -> indexName.equals(candidate.get("index_name")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(indexName + " index is missing"));
+        String cypher = ((String) index.get("cypher_query")).replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+
+        assertTrue(cypher.contains(
+                        ("apoc.coll.sort(" + categories + ") AS therapy_category").toLowerCase(Locale.ROOT)),
+                indexName + " should sort distinct therapy categories before indexing");
+        assertTrue(cypher.contains(
+                        ("apoc.coll.sort(" + responses + ") AS best_response_to_therapy").toLowerCase(Locale.ROOT)),
+                indexName + " should sort distinct best responses before indexing");
     }
 
     private static void assertQueryUsesTherapyNameFilter(ObjectTypeDefinition queryType, String queryName) {

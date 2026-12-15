@@ -14,7 +14,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.yaml.snakeyaml.Yaml;
 
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +48,54 @@ public class StudyFileOverviewGraphQLTest {
     @BeforeEach
     public void setUp() {
         controller = new GraphQLController(config, bentoGraphQL);
+    }
+
+    @Test
+    public void studyAndParticipantCountsDoNotUseFileIndex() throws Exception {
+        try (InputStream input = ClassLoader.getSystemResourceAsStream("yaml/facet_search_es.yml")) {
+            assertNotNull(input);
+            Map<?, ?> yaml = new Yaml().load(input);
+            List<?> queries = (List<?>) yaml.get("queries");
+            Map<?, ?> search = queries.stream().map(Map.class::cast)
+                    .filter(query -> "searchParticipants".equals(query.get("name")))
+                    .findFirst().orElseThrow();
+            List<?> fields = (List<?>) search.get("returnFields");
+            Map<?, ?> studies = fields.stream().map(Map.class::cast)
+                    .filter(field -> "numberOfStudies".equals(field.get("name")))
+                    .findFirst().orElseThrow();
+            assertEquals(List.of("widgets_facets_counts"), studies.get("index"));
+            Map<?, ?> filter = (Map<?, ?>) studies.get("filter");
+            assertEquals("aggregation", filter.get("type"));
+            assertEquals("study_short_name", filter.get("selectedField"));
+            assertNotEquals(true, filter.get("ignoreSelectedField"));
+            assertEquals("count_bucket_keys", ((Map<?, ?>) studies.get("result")).get("method"));
+
+            for (String count : List.of("numberOfParticipants", "numberOfDiagnoses",
+                    "numberOfTherapies", "numberOfSpecimens")) {
+                Map<?, ?> field = fields.stream().map(Map.class::cast)
+                        .filter(entry -> count.equals(entry.get("name"))).findFirst().orElseThrow();
+                assertFalse(count + " must be counted from participant-level indices, not file documents",
+                        ((List<?>) field.get("index")).contains("tab_data_files"));
+            }
+        }
+    }
+
+    @Test
+    public void participantFacetsIncludeStudyLevelFilesOfEveryFormat() throws Exception {
+        try (InputStream input = ClassLoader.getSystemResourceAsStream("yaml/es_indices_ctdc.yml")) {
+            assertNotNull(input);
+            Map<?, ?> yaml = new Yaml().load(input);
+            String cypher = ((List<?>) yaml.get("Indices")).stream().map(Map.class::cast)
+                    .filter(index -> "widgets_facets_counts".equals(index.get("index_name")))
+                    .map(index -> ((String) index.get("cypher_query")).replaceAll("\\s+", " "))
+                    .findFirst().orElseThrow();
+            assertTrue(cypher.contains("OPTIONAL MATCH (study)<-[:associated_with]-(study_zip_file:file) "
+                    + "WHERE NOT (study_zip_file)--(:participant) "
+                    + "AND NOT (study_zip_file)-[:associated_with]->(:specimen)"));
+            assertFalse("Study-level files must not be limited to ZIP format",
+                    cypher.contains("study_zip_file.data_file_format, '')) = 'zip'"));
+            assertTrue(cypher.contains("COLLECT(DISTINCT study_zip_file.data_file_type)"));
+        }
     }
 
     // --- StudyFileOverviewByStudyShortName ---
