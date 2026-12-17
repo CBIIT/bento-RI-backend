@@ -156,7 +156,7 @@ Indices:
       optional MATCH (s)<-[:associated_with]-(ic:image_collection)
       optional MATCH (s)<-[:associated_with]-(al:associated_link)
       optional MATCH (p:publication)-[:of_study]->(s)
-      optional MATCH (s)<-[:belongs_to]-(participant)
+      optional MATCH (s)<-[:belongs_to]-(participant:participant)
       optional MATCH (participant)<-[*..2]-(f:file)
       optional MATCH (s)<-[:associated_with]-(df:file)
       WHERE NOT (df)--(:participant)
